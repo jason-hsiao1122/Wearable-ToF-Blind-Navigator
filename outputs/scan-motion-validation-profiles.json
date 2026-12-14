@@ -1,0 +1,97 @@
+[
+  {
+    "id": "reference-previous-rates",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 100,
+      "phiMaxDps2": 800,
+      "corrPanDps": 95,
+      "corrPanDps2": 760,
+      "rosetteRateRadS": 1.5707963267948966,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -22,
+      "corrUpperHiDeg": 10,
+      "corrUpperLookM": 3
+    }
+  },
+  {
+    "id": "upper-2p5-boot-fast",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 42,
+      "phiMaxDps2": 280,
+      "corrPanDps": 40,
+      "corrPanDps2": 240,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -22,
+      "corrUpperHiDeg": 10,
+      "corrUpperLookM": 3
+    }
+  },
+  {
+    "id": "pan-fast",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 43,
+      "phiMaxDps2": 340,
+      "corrPanDps": 42,
+      "corrPanDps2": 300,
+      "rosetteRateRadS": 0.68,
+      "corrUpperHz": 1.9,
+      "corrUpperLoDeg": -22,
+      "corrUpperHiDeg": 10,
+      "corrUpperLookM": 3
+    }
+  },
+  {
+    "id": "fast-pan-and-boot",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 43,
+      "phiMaxDps2": 340,
+      "corrPanDps": 42,
+      "corrPanDps2": 300,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -22,
+      "corrUpperHiDeg": 10,
+      "corrUpperLookM": 3
+    }
+  },
+  {
+    "id": "head-priority",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 42,
+      "phiMaxDps2": 280,
+      "corrPanDps": 40,
+      "corrPanDps2": 240,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3
+    }
+  }
+]

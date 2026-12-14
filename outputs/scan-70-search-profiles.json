@@ -1,0 +1,308 @@
+[
+  {
+    "id": "locked-42",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 42,
+      "phiMaxDps2": 280,
+      "corrPanDps": 40,
+      "corrPanDps2": 240,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "speed-only",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "raster-1p45",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 1.45,
+      "corrTasks": [
+        "far",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 3,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "raster-1p8",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 1.8,
+      "corrTasks": [
+        "far",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 3,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "raster-1p65-with-upper",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 3.1,
+      "corrRasterHz": 1.65,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 3,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "raster-long",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.65,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 1.65,
+      "corrTasks": [
+        "far",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 3,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "compact",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.6,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 6,
+      "corrRingHalfWidthM": 0.43,
+      "corrFarVisits": 3,
+      "corrWideDeg": 38
+    }
+  },
+  {
+    "id": "split-narrow-wide",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.55,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.6,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 6,
+      "corrRingHalfWidthM": 0.43,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "raster-small",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 1.6,
+      "corrTasks": [
+        "far",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 3.4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.43,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "upper-range",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.42,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2,
+      "corrUpperLoDeg": -26,
+      "corrUpperHiDeg": 10,
+      "corrUpperLookM": 2.1,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  }
+]

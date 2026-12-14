@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>提示音方向聽測</title>
+<style>
+  :root { --bg: #f6f7f9; --card: #ffffff; --line: #d9dee4; --text: #1d252c; --muted: #5d6b77; --accent: #1f7a8c;
+    --a: #c8553d; --b: #1f7a8c; --c: #6d4c9f; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #12171b; --card: #1a2127; --line: #2d3740; --text: #e3e9ee; --muted: #93a1ad; --accent: #4fb3c8;
+    --a: #e07a5f; --b: #4fb3c8; --c: #a48bd6; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.6 "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-top: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  select { font: inherit; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  #status { min-height: 1.6em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>提示音方向聽測</h1>
+  <p class="muted">比較三種把提示音「放到某個方向」的方法，量出你自己的方向判斷誤差。結果可以填回模擬，取代目前假設的數字（舊方式 ±25°、新方式 ±12°）。<b>請戴耳機</b>（有線耳機較好；藍牙耳機也可以，延遲不影響這個靜態測試）。</p>
+
+  <div class="card">
+    <div class="row">
+      <label>聲音：<select id="stim">
+        <option value="tone">目前的提示音（523 Hz 純音脈衝）</option>
+        <option value="noise">寬頻雜訊脈衝（HRTF 需要寬頻）</option>
+      </select></label>
+      <label>題數：<select id="count"><option>27</option><option selected>45</option><option>90</option></select></label>
+      <button id="start" class="primary">開始</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">三種方法：<span class="dot" style="background:var(--a)"></span>A 目前（只有左右音量差，深度 ±35%）
+      <span class="dot" style="background:var(--b)"></span>B 球形頭部模型（雙耳時間差＋頭影濾波）
+      <span class="dot" style="background:var(--c)"></span>C HRTF（瀏覽器內建）。每題隨機一種方法、隨機方向（左 60° 到右 60°）。</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div id="status" class="muted">按「開始」。每題播放一次，點選半圓上你聽到的方向。可以按「再聽一次」。</div>
+      <button id="replay" disabled>再聽一次</button>
+    </div>
+    <svg id="arc" viewBox="-24 0 448 232" aria-label="點選聽到的方向">
+      <path d="M 30 210 A 170 170 0 0 1 370 210" fill="none" stroke="currentColor" stroke-opacity="0.25" stroke-width="2"/>
+      <g id="ticks"></g>
+      <circle cx="200" cy="210" r="9" fill="currentColor" fill-opacity="0.6"/>
+      <text x="200" y="228" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.6">你（面向上方）</text>
+      <g id="marks"></g>
+      <rect id="hit" x="-24" y="0" width="448" height="215" fill="transparent" style="cursor:crosshair"/>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:17px;margin:0 0 8px">結果</h2>
+    <table id="results">
+      <thead><tr><th>方法</th><th>題數</th><th>平均誤差</th><th>誤差標準差（σ）</th><th>左右判斷錯誤</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="muted" id="hint" style="margin:8px 0 0"></p>
+    <div class="row" style="margin-top:8px"><button id="csv" disabled>下載 CSV</button></div>
+  </div>
+</main>
+<script>
+'use strict';
+const AZS = [-60, -45, -30, -15, 0, 15, 30, 45, 60];  // + = left (same as the firmware)
+const METHODS = { A: '目前（左右音量）', B: '球形頭部模型', C: 'HRTF（瀏覽器）' };
+const $ = id => document.getElementById(id);
+let ctx = null, trials = [], idx = -1, results = [];
+
+// Arc geometry: azimuth +90 (left) .. -90 (right); front is up.
+const toXY = (az, r = 170) => { const a = (90 + az) * Math.PI / 180; return [200 + r * Math.cos(a), 210 - r * Math.sin(a)]; };
+const ticks = [];
+for (let az = -90; az <= 90; az += 15) {
+  const [x1, y1] = toXY(az, 162), [x2, y2] = toXY(az, 178), [tx, ty] = toXY(az, 192);
+  ticks.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="currentColor" stroke-opacity="0.35"/>`);
+  if (az % 30 === 0) ticks.push(`<text x="${tx}" y="${ty + 4}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity="0.6">${az === 0 ? '前' : (az > 0 ? '左' : '右') + Math.abs(az) + '°'}</text>`);
+}
+$('ticks').innerHTML = ticks.join('');
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; --i) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// One cue: three 85 ms pulses, 220 ms apart (the firmware's warning rhythm).
+function source(t0) {
+  const out = ctx.createGain(); out.gain.value = 0;
+  const stim = $('stim').value;
+  let src;
+  if (stim === 'tone') {
+    src = ctx.createOscillator(); src.frequency.value = 523;
+  } else {
+    const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; ++i) d[i] = Math.random() * 2 - 1;
+    src = ctx.createBufferSource(); src.buffer = buf;
+  }
+  src.connect(out);
+  for (let k = 0; k < 3; ++k) {
+    const t = t0 + k * 0.22;
+    out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(0.5, t + 0.005);
+    out.gain.setValueAtTime(0.5, t + 0.08); out.gain.linearRampToValueAtTime(0, t + 0.085);
+  }
+  src.start(t0); src.stop(t0 + 0.8);
+  return out;
+}
+
+function play(method, az) {
+  const t0 = ctx.currentTime + 0.05, src = source(t0), merger = ctx.createChannelMerger(2);
+  const rad = az * Math.PI / 180;
+  if (method === 'A') {           // firmware today: left = 0.5 + 0.35 * pan, pan = az / 60
+    const pan = Math.max(-1, Math.min(1, az / 60)), gl = ctx.createGain(), gr = ctx.createGain();
+    gl.gain.value = 0.5 + 0.35 * pan; gr.gain.value = 0.5 - 0.35 * pan;
+    src.connect(gl).connect(merger, 0, 0); src.connect(gr).connect(merger, 0, 1);
+  } else if (method === 'B') {    // spherical head: Woodworth ITD + first-order head-shadow shelf per ear
+    const a = 0.0875, c = 343, itd = a / c * (Math.abs(rad) + Math.sin(Math.abs(rad)));
+    for (const [ch, near] of [[0, az > 0], [1, az < 0]]) {
+      const delay = ctx.createDelay(0.01); delay.delayTime.value = near || az === 0 ? 0 : itd;
+      const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 1500;
+      const s = Math.sin(Math.abs(rad));
+      shelf.gain.value = az === 0 ? 0 : near ? 4 * s : -10 * s;  // ipsilateral boost, contralateral shadow
+      const g = ctx.createGain(); g.gain.value = az === 0 ? 0.7 : near ? 0.7 + 0.15 * s : 0.7 - 0.3 * s;  // broadband ILD
+      src.connect(delay).connect(shelf).connect(g).connect(merger, 0, ch);
+    }
+  } else {                        // browser HRTF, source 2 m away on the horizontal plane
+    // Web Audio listener faces -z with +x to the right; our positive azimuth is to the left.
+    const p = new PannerNode(ctx, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 2,
+      positionX: -2 * Math.sin(rad), positionY: 0, positionZ: -2 * Math.cos(rad) });
+    src.connect(p); p.connect(ctx.destination);
+    return;
+  }
+  merger.connect(ctx.destination);
+}
+
+function next() {
+  idx += 1;
+  if (idx >= trials.length) { $('status').textContent = `完成 ${results.length} 題。結果在下方。`; $('replay').disabled = true; return; }
+  $('status').textContent = `第 ${idx + 1} / ${trials.length} 題：聽完後點選方向。`;
+  $('replay').disabled = false;
+  trials[idx].replays = 0;
+  play(trials[idx].method, trials[idx].az);
+}
+
+$('start').onclick = async () => {
+  ctx = ctx ?? new AudioContext();
+  await ctx.resume();
+  const n = +$('count').value, per = n / 3;
+  const list = [];
+  for (const m of ['A', 'B', 'C']) for (let k = 0; k < per; ++k) list.push({ method: m, az: AZS[k % AZS.length] });
+  trials = shuffle(list); idx = -1; results = []; $('marks').innerHTML = ''; render();
+  next();
+};
+$('replay').onclick = () => { if (idx >= 0 && idx < trials.length) { ++trials[idx].replays; play(trials[idx].method, trials[idx].az); } };
+
+$('hit').addEventListener('click', e => {
+  if (idx < 0 || idx >= trials.length) return;
+  const pt = $('arc').createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform($('arc').getScreenCTM().inverse());
+  const az = Math.max(-90, Math.min(90, -Math.round(Math.atan2(p.x - 200, 210 - p.y) * 180 / Math.PI)));
+  const tr = trials[idx];
+  results.push({ ...tr, answer: az, error: az - tr.az, stim: $('stim').value });
+  const [x, y] = toXY(az, 150);
+  const color = { A: 'var(--a)', B: 'var(--b)', C: 'var(--c)' }[tr.method];
+  $('marks').insertAdjacentHTML('beforeend', `<circle cx="${x}" cy="${y}" r="4" fill="${color}" fill-opacity="0.55"/>`);
+  render();
+  setTimeout(next, 450);
+});
+
+function render() {
+  const rows = [];
+  let best = null;
+  for (const m of ['A', 'B', 'C']) {
+    const r = results.filter(x => x.method === m);
+    if (!r.length) { rows.push(`<tr><td>${m} ${METHODS[m]}</td><td>0</td><td>–</td><td>–</td><td>–</td></tr>`); continue; }
+    const mae = r.reduce((a, x) => a + Math.abs(x.error), 0) / r.length;
+    const sd = Math.sqrt(r.reduce((a, x) => a + x.error ** 2, 0) / r.length);
+    const side = r.filter(x => Math.abs(x.az) >= 15);
+    const flips = side.filter(x => Math.sign(x.answer) !== Math.sign(x.az)).length;
+    rows.push(`<tr><td>${m} ${METHODS[m]}</td><td>${r.length}</td><td>${mae.toFixed(1)}°</td><td>${sd.toFixed(1)}°</td><td>${side.length ? Math.round(100 * flips / side.length) : 0}%</td></tr>`);
+    if (!best || sd < best.sd) best = { m, sd };
+  }
+  document.querySelector('#results tbody').innerHTML = rows.join('');
+  $('csv').disabled = !results.length;
+  const a = results.filter(x => x.method === 'A'), bb = results.filter(x => x.method === 'B');
+  const sig = r => Math.sqrt(r.reduce((s, x) => s + x.error ** 2, 0) / r.length);
+  $('hint').textContent = a.length && bb.length ? `填回模擬：MODEL.azSigmaOldDeg = ${sig(a).toFixed(0)}，MODEL.azSigmaNewDeg = ${sig(bb).toFixed(0)}（若 HRTF 明顯更準，可改用 C 的 σ 並評估移植到 ESP32）。` : '';
+}
+$('csv').onclick = () => {
+  const lines = ['method,stimulus,target_az_deg,answer_az_deg,error_deg,replays', ...results.map(r => [r.method, r.stim, r.az, r.answer, r.error, r.replays].join(','))];
+  const url = URL.createObjectURL(new Blob([lines.join('\n') + '\n'], { type: 'text/csv' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'listening-test.csv'; a.click(); URL.revokeObjectURL(url);
+};
+render();
+</script>
+</body>
+</html>

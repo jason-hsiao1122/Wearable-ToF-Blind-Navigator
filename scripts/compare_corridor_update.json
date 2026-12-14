@@ -1,0 +1,4 @@
+[
+  { "id": "corridor_original", "overrides": { "scanPattern": "corridor", "azimuthSmoothS": 0 } },
+  { "id": "corridor_updated", "overrides": { "scanPattern": "corridor" } }
+]

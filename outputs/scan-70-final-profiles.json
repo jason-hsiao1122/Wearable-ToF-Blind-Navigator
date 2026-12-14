@@ -1,0 +1,95 @@
+[
+  {
+    "id": "locked-42",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 42,
+      "phiMaxDps2": 280,
+      "corrPanDps": 40,
+      "corrPanDps2": 240,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "speed-only",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": false,
+      "corrFarBaseM": 1.3,
+      "corrWeave": 0.12,
+      "corrWeaveHz": 3,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.5,
+      "corrUpperLoDeg": -18,
+      "corrUpperHiDeg": 8,
+      "corrUpperLookM": 2.3,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  },
+  {
+    "id": "firmware-70",
+    "overrides": {
+      "corrSlow": null,
+      "corrShoulderWide": true,
+      "corrFarBaseM": 1.43,
+      "corrWeave": 0.23,
+      "corrWeaveHz": 2.5,
+      "phiMaxDps": 67,
+      "phiMaxDps2": 440,
+      "corrPanDps": 64,
+      "corrPanDps2": 400,
+      "rosetteRateRadS": 1.05,
+      "corrUpperHz": 2.1,
+      "corrUpperLoDeg": -24,
+      "corrUpperHiDeg": 9,
+      "corrUpperLookM": 2.25,
+      "corrRasterHz": 0,
+      "corrTasks": [
+        "far",
+        "upper",
+        "near",
+        "wide"
+      ],
+      "corrNearRevisitS": 4,
+      "corrWideRevisitS": 5,
+      "corrRingHalfWidthM": 0.6,
+      "corrFarVisits": 3,
+      "corrWideDeg": 45
+    }
+  }
+]

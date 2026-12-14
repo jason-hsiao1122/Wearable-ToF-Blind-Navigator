@@ -1,0 +1,9 @@
+variant,scenario,pos_err_rms_m,pos_err_final_m,yaw_err_final_deg,false_alarm_share,stale_share
+anchor_off,loop_walls,2.141,3.162,5.636,0.431,0.001
+anchor_on,loop_walls,2.069,3.091,3.669,0.431,0.001
+anchor_off,loop_posts,2.099,3.158,6.549,0.086,0.006
+anchor_on,loop_posts,2.098,3.154,6.549,0.086,0.006
+anchor_off,loop_open,2.137,3.176,6.226,0.007,0.005
+anchor_on,loop_open,2.137,3.176,6.226,0.007,0.005
+anchor_off,l_turn,0.64,0.787,1.855,0.323,0
+anchor_on,l_turn,0.645,0.797,2.03,0.323,0

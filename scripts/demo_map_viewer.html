@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>即時 3D 掃描重建</title>
+<style>
+  :root {
+    --bg: #0f1418; --panel: rgba(20, 27, 33, 0.86); --line: #2b3640; --text: #dde6ec; --muted: #8b9aa6;
+    --accent: #58c4dc;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.45 "Segoe UI", "Microsoft JhengHei", system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #cueMarker { position: fixed; left: 0; top: 0; width: 18px; height: 18px; pointer-events: none;
+    border: 2px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 2px #0f1418; }
+  #cueMarker span { position: absolute; bottom: calc(100% + 5px); left: 50%; transform: translateX(-50%);
+    white-space: nowrap; padding: 2px 8px; background: #0f1418; border: 1px solid currentColor;
+    border-radius: 5px; font-weight: 600; }
+  #overlay { position: fixed; inset: 12px; display: grid; gap: 12px; pointer-events: none;
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr) minmax(0, 350px);
+    grid-template-rows: minmax(0, 1fr) auto; }
+  .panel { min-width: 0; max-height: 100%; overflow: auto; pointer-events: auto; align-self: start;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 10px 12px; backdrop-filter: blur(4px); }
+  #hud { grid-area: 1 / 1; }
+  #hud h1 { font-size: 14px; margin: 0 0 6px; font-weight: 600; }
+  #hud .row { display: flex; justify-content: space-between; gap: 8px; }
+  #hud .row > span:first-child { color: var(--muted); }
+  #hud .row > span:last-child { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+  #cueReason { color: var(--muted); font-size: 11px; margin-left: 4px; }
+  #hud .num { font-variant-numeric: tabular-nums; }
+  #renderStatus { color: #e0b864; }
+  #cue { display: inline-block; padding: 1px 8px; border-radius: 10px; font-weight: 600; color: #0f1418; }
+  #controls { grid-area: 1 / 3; display: flex; flex-direction: column; gap: 6px; }
+  #controls > * { flex-shrink: 0; }
+  #controls .group { display: flex; gap: 4px; flex-wrap: wrap; }
+  button { flex: 1 1 auto; background: #1d2730; color: var(--text); border: 1px solid var(--line);
+    border-radius: 6px; padding: 5px 8px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.on { background: var(--accent); color: #0f1418; border-color: var(--accent); }
+  label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  #cmdForm { display: flex; flex-wrap: wrap; gap: 4px; }
+  #command { flex: 1 1 10em; width: 0; min-width: 0; border: 1px solid var(--line); border-radius: 6px;
+    background: #0f1418; color: var(--text); padding: 5px 8px; font: inherit; }
+  #commandReply { color: var(--muted); overflow-wrap: anywhere; }
+  #legend { grid-area: 2 / 1 / 3 / 3; align-self: end;
+    display: flex; flex-wrap: wrap; gap: 4px 12px; max-width: 520px; max-height: min(24dvh, 160px); }
+  #legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  #log { grid-area: 2 / 3; align-self: end; max-height: min(24dvh, 180px); font: 11px/1.4 Consolas, monospace;
+    color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sim { color: #e0b864; }
+  @media (max-width: 680px) {
+    canvas { bottom: auto; height: 50%; }
+    #overlay { inset: 50% 0 0; display: flex; flex-direction: column;
+      overflow: auto; pointer-events: auto; padding: 8px; }
+    #controls, #hud, #legend, #log { flex: none; align-self: stretch; max-height: none; }
+    #controls { order: -1; }
+    #log { max-height: 40dvh; }
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="cueMarker" hidden aria-hidden="true"><span></span></div>
+
+<div id="overlay">
+<div id="hud" class="panel">
+  <h1>即時 3D 掃描重建</h1>
+  <div class="row"><span>資料來源</span><span id="source">連線中…</span></div>
+  <div class="row"><span>連線</span><span id="link">-</span></div>
+  <div class="row"><span>提示音</span><span><span id="cue">-</span><span id="cueReason"></span></span></div>
+  <div class="row"><span id="heightLabel">感測器離地（學習值）</span><span id="height" class="num">-</span></div>
+  <div class="row" title="P 行第 4 欄：地面估計 + 低頭造成的頸部高度變化，每個姿態封包（約 10–20 Hz）更新"><span>雲台離地（即時）</span><span id="gimbalZ" class="num">-</span></div>
+  <div class="row"><span>推估身高</span><span id="user" class="num">-</span></div>
+  <div class="row"><span>頭的朝向 / 走路方向</span><span id="yaw" class="num">-</span></div>
+  <div class="row"><span>低頭（−）/ 抬頭（+）</span><span id="pitch" class="num">-</span></div>
+  <div class="row"><span>步速</span><span id="speed" class="num">-</span></div>
+  <div class="row"><span>錨定 / 位置不確定度</span><span id="anchor" class="num">-</span></div>
+  <div class="row"><span>掃描模式 / 可通過的一側</span><span id="scanmode" class="num">-</span></div>
+  <div class="row"><span>點數 / 每秒</span><span id="count" class="num">0</span></div>
+  <div id="scenario" class="sim"></div>
+  <div id="renderStatus" role="status"></div>
+</div>
+
+<div id="controls" class="panel">
+  <form id="cmdForm">
+    <input id="command" aria-label="ESP32 指令" placeholder="ESP32 指令，例如 ping" maxlength="31" autocomplete="off" spellcheck="false" required>
+    <button type="submit">送出</button>
+  </form>
+  <div id="commandReply" role="status"></div>
+  <div class="group"><button data-cmd="zero" title="待命時，以目前朝向為正前方">歸零</button>
+    <button data-cmd="auto" title="開始玫瑰瓣掃描">開始</button>
+    <button data-cmd="home" title="停止掃描並回到已設定的零點">回零</button><button data-cmd="stop">停止</button></div>
+  <div class="group"><button id="clear">清除點雲</button></div>
+  <div class="group" id="views">
+    <button data-view="orbit" class="on" title="滑鼠拖曳旋轉、滾輪縮放、右鍵或 Shift 拖曳平移">環繞</button>
+    <button data-view="follow" title="跟在使用者後上方">跟隨</button>
+    <button data-view="head" title="從頭的位置往臉朝的方向看">頭部視角</button></div>
+  <label><input type="checkbox" id="fade" checked> 淡化 30 秒以前的點</label>
+  <label><input type="checkbox" id="boxes" checked> 顯示模擬場景外框</label>
+  <label><input type="checkbox" id="cone" checked> 顯示掃描範圍（±60°）</label>
+  <label><input type="checkbox" id="lm" checked> 顯示錨定地標（牆面、路樁）</label>
+</div>
+
+<div id="legend" class="panel"></div>
+<div id="log" class="panel" tabindex="0" aria-label="ESP32 訊息"></div>
+</div>
+
+<script>
+'use strict';
+/* World frame from the ESP32: x = initial facing, y = left, z = up (z = 0 is the floor). Units m. */
+const SURFACES = {
+  g: ['地面', [0.33, 0.77, 0.66]], w: ['牆面', [0.51, 0.67, 0.95]], c: ['天花板', [0.75, 0.62, 0.96]],
+  b: ['障礙物', [1.0, 0.67, 0.42]], d: ['下降／台階', [1.0, 0.37, 0.43]], o: ['頭上方（不提示）', [0.84, 0.76, 0.48]],
+  v: ['地面缺失', [1.0, 0.56, 0.64]], u: ['未分類', [0.57, 0.62, 0.66]],
+};
+const CUES = {
+  fault: ['故障／站著不動', '#ff6b6b'], drop: ['下降', '#ff5fa2'], urgent: ['緊急', '#ff5f5f'], void: ['地面缺失', '#ff8fa3'],
+  warning: ['警告', '#ffab6a'], stale: ['資訊過期', '#9aa8b4'], clear: ['安全', '#6fd39a'], idle: ['待命', '#56636e'],
+};
+const SPATIAL_CUES = new Set(['warning', 'urgent', 'drop', 'void']);
+const VOXEL = 0.04, MAXP = 400000;
+
+const $ = id => document.getElementById(id);
+const cueMarker = $('cueMarker');
+$('legend').innerHTML = Object.values(SURFACES).map(([n, c]) =>
+  `<span><i style="background:rgb(${c.map(v => Math.round(v * 255))})"></i>${n}</span>`).join('');
+
+/* ---------- WebGL ---------- */
+const canvas = $('gl');
+const gl = canvas.getContext('webgl', { antialias: true });
+function shader(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, shader(gl.VERTEX_SHADER, vs)); gl.attachShader(p, shader(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const pointShaders = [`
+  attribute vec3 aPos; attribute vec3 aCol; attribute float aBorn;
+  uniform mat4 uMVP; uniform float uNow; uniform float uSize; uniform vec3 uEye; uniform float uFade;
+  varying vec3 vCol;
+  void main() {
+    gl_Position = uMVP * vec4(aPos, 1.0);
+    float age = uNow - aBorn;
+    float fresh = clamp(1.0 - age / 0.6, 0.0, 1.0);
+    float old = uFade > 0.5 ? clamp((age - 30.0) / 60.0, 0.0, 0.7) : 0.0;
+    vCol = mix(aCol * (0.8 + 0.2 * fresh) + vec3(0.6 * fresh), vec3(0.16, 0.2, 0.23), old);
+    float d = max(0.4, distance(uEye, aPos));
+    gl_PointSize = clamp(uSize * (1.0 + 1.6 * fresh) / d, 1.5, 16.0);
+  }`, `
+  precision mediump float; varying vec3 vCol;
+  void main() { if (length(gl_PointCoord - 0.5) > 0.5) discard; gl_FragColor = vec4(vCol, 1.0); }`];
+const lineShaders = [`
+  attribute vec3 aPos; attribute vec4 aCol; uniform mat4 uMVP; varying vec4 vCol;
+  void main() { gl_Position = uMVP * vec4(aPos, 1.0); vCol = aCol; }`, `
+  precision mediump float; varying vec4 vCol; void main() { gl_FragColor = vCol; }`];
+
+const pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), born = new Float32Array(MAXP);
+const keys = new Array(MAXP);
+const voxels = new Map();
+let nPoints = 0, writeIndex = 0, dirtyLo = Infinity, dirtyHi = -1;
+let pointProg, lineProg, posBuf, colBuf, bornBuf, lineBuf;
+let renderReady = false;
+function initRenderer() {
+  try {
+    pointProg = program(...pointShaders);
+    lineProg = program(...lineShaders);
+    posBuf = gl.createBuffer();
+    colBuf = gl.createBuffer();
+    bornBuf = gl.createBuffer();
+    lineBuf = gl.createBuffer();
+    for (const [buf, arr] of [[posBuf, pos], [colBuf, col], [bornBuf, born]]) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, arr.byteLength, gl.DYNAMIC_DRAW);
+    }
+    // The restored context needs a fresh copy of all points retained by the page.
+    dirtyLo = 0;
+    dirtyHi = nPoints - 1;
+    renderReady = true;
+    $('renderStatus').textContent = '';
+  } catch (error) {
+    console.error(error);
+    $('renderStatus').textContent = '3D 繪圖初始化失敗，請重新整理頁面。';
+  }
+}
+if (gl) {
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault();
+    renderReady = false;
+    $('renderStatus').textContent = '3D 繪圖中斷，正在等待瀏覽器恢復。若持續空白，請重新整理頁面。';
+  });
+  canvas.addEventListener('webglcontextrestored', initRenderer);
+  initRenderer();
+} else {
+  $('renderStatus').textContent = '瀏覽器無法啟用 WebGL，請檢查圖形加速設定。';
+}
+
+const now = () => performance.now() / 1000;
+function addPoint(x, y, z, code) {
+  const key = `${Math.floor(x / VOXEL)},${Math.floor(y / VOXEL)},${Math.floor(z / VOXEL)}`;
+  let i = voxels.get(key);
+  if (i === undefined) {
+    i = writeIndex; writeIndex = (writeIndex + 1) % MAXP;
+    if (keys[i] !== undefined) voxels.delete(keys[i]);
+    keys[i] = key; voxels.set(key, i);
+    nPoints = Math.min(nPoints + 1, MAXP);
+  }
+  const c = (SURFACES[code] ?? SURFACES.u)[1];
+  pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+  col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+  born[i] = now();
+  dirtyLo = Math.min(dirtyLo, i); dirtyHi = Math.max(dirtyHi, i);
+  lastPoint = [x, y, z]; lastPointT = now();
+}
+function clearPoints() {
+  voxels.clear(); keys.fill(undefined); nPoints = 0; writeIndex = 0; trail.length = 0; dirtyLo = Infinity; dirtyHi = -1;
+}
+
+/* ---------- Matrices (column-major) ---------- */
+function perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+function lookAt(e, c, up) {
+  let z = [e[0] - c[0], e[1] - c[1], e[2] - c[2]]; const zl = Math.hypot(...z); z = z.map(v => v / zl);
+  let x = [up[1] * z[2] - up[2] * z[1], up[2] * z[0] - up[0] * z[2], up[0] * z[1] - up[1] * z[0]];
+  const xl = Math.hypot(...x) || 1; x = x.map(v => v / xl);
+  const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0,
+    -(x[0] * e[0] + x[1] * e[1] + x[2] * e[2]), -(y[0] * e[0] + y[1] * e[1] + y[2] * e[2]), -(z[0] * e[0] + z[1] * e[1] + z[2] * e[2]), 1];
+}
+function mul(a, b) {
+  const o = new Array(16);
+  for (let i = 0; i < 4; ++i) for (let j = 0; j < 4; ++j) {
+    o[j * 4 + i] = a[i] * b[j * 4] + a[4 + i] * b[j * 4 + 1] + a[8 + i] * b[j * 4 + 2] + a[12 + i] * b[j * 4 + 3];
+  }
+  return o;
+}
+
+/* ---------- State from the stream ---------- */
+const DEG = Math.PI / 180;
+let lastPoseZ = NaN;  // last finite head height: P lines before the floor is known carry z=nan
+let pose = null, shown = null, boxes = [], trail = [], lastPoint = null, lastPointT = 0;
+let cueTarget = null;
+let walls = [], posts = [], wallsPending = [], postsPending = [];
+const ANCHOR = { w: '牆面', g: '直角牆面（方向）', p: '路樁', '-': '無（只靠推算）' };
+const SCANMODE = { r: '玫瑰瓣', c: '走廊掃描', f: '遠環', u: '上帶', n: '近環', w: '寬掃', l: '長距', p: '地面補掃', h: '頭部補掃', '-': '-' };
+let rateCount = 0, rate = 0, rateT = now();
+const logLines = [];
+function log(line) {
+  const panel = $('log');
+  const atBottom = panel.scrollHeight - panel.clientHeight - panel.scrollTop <= 4;
+  logLines.push(line);
+  if (logLines.length > 100) logLines.shift();
+  panel.textContent = logLines.join('\n');
+  if (atBottom) panel.scrollTop = panel.scrollHeight;
+}
+
+function handle(line) {
+  const f = line.split(',');
+  switch (f[0]) {
+    case 'M': addPoint(+f[2], +f[3], +f[4], f[5]); ++rateCount; break;
+    case 'P': {
+      pose = { x: +f[2], y: +f[3], z: +f[4], yaw: +f[5] * DEG, pitch: +f[6] * DEG, roll: +f[7] * DEG,
+        heading: +f[8] * DEG, speed: +f[9], cue: f[10], reason: f[11], floorH: +f[12],
+        unc: f.length > 13 ? +f[13] : NaN, anchor: f[14] ?? '-', scan: f[15] ?? '-', freeSide: +(f[16] ?? 0) };
+      // z=nan (floor not known yet) used to turn the smoothed camera into NaN for good: follow / head view went blank.
+      pose.zRaw = pose.z;
+      if (Number.isFinite(pose.z)) lastPoseZ = pose.z; else pose.z = Number.isFinite(lastPoseZ) ? lastPoseZ : 1.6;
+      for (const k of ['x', 'y', 'yaw', 'pitch', 'roll', 'heading']) if (!Number.isFinite(pose[k])) pose[k] = 0;
+      cueTarget = null;
+      if (SPATIAL_CUES.has(pose.cue) && f.length >= 20) {
+        const target = f.slice(17, 20).map(value => value.trim() ? Number(value) : NaN);
+        if (target.every(Number.isFinite)) cueTarget = target;
+      }
+      const last = trail[trail.length - 1];
+      if (!last || Math.hypot(pose.x - last[0], pose.y - last[1]) > 0.05) trail.push([pose.x, pose.y]);
+      if (trail.length > 5000) trail.shift();
+      updateHud();
+      break;
+    }
+    case 'W': wallsPending.push(f.slice(1, 5).map(Number)); break;
+    case 'Q': postsPending.push(f.slice(1, 3).map(Number)); break;
+    case 'WEND': walls = wallsPending; posts = postsPending; wallsPending = []; postsPending = []; break;
+    case 'B': boxes.push({ min: f.slice(1, 4).map(Number), max: f.slice(4, 7).map(Number), kind: f[7] }); break;
+    case 'RESET': clearPoints(); boxes = []; pose = null; shown = null; lastPoseZ = NaN; lastPoint = null; cueTarget = null;
+      walls = []; posts = []; wallsPending = []; postsPending = [];
+      for (const id of ['height', 'gimbalZ', 'user', 'yaw', 'pitch', 'speed', 'anchor', 'scanmode', 'cueReason']) $(id).textContent = id === 'cueReason' ? '' : '-';
+      $('cue').textContent = '尋找地面中'; $('cue').style.background = '#56636e'; $('scenario').textContent = f[1] === 'replay' ? `重播：${f[2]}` : `模擬情境：${f.slice(2).join(',')}`; log(line); break;
+    case 'SOURCE': $('source').textContent = f.slice(1).join(','); $('source').title = f.slice(1).join(','); break;
+    case 'LINK':
+      if (f[1] === 'lost') cueTarget = null;
+      $('link').textContent = f[1] === 'connected' ? `已連線 ${f[2] ?? ''}` : `中斷（${f[2] ?? ''}），重試中`;
+      break;
+    case 'READY': case 'MAP':
+      if (f[0] === 'READY' || f[1] === 'off') cueTarget = null;
+      log(line);
+      break;
+    case 'SETTINGS': {
+      // height=auto:x = learned from the floor; height=x = manual `height` stored in the ESP32 (send `height auto`).
+      const h = (f.find(v => v.startsWith('height=')) ?? '').slice(7);
+      if (h) $('heightLabel').textContent = h.startsWith('auto') ? '感測器離地（學習值）' : `感測器離地（設定 ${(+h).toFixed(2)} m，依地面修正）`;
+      $('commandReply').textContent = line;
+      log(line);
+      break;
+    }
+    case 'FLOOR':
+      if (/relocked$/.test(f[1] ?? '')) $('heightLabel').textContent = '感測器離地（已依地面重新鎖定）';
+      log(line);
+      break;
+    case 'PONG': case 'ZERO': case 'HOME': case 'STOPPED': case 'ERROR': case 'MOTION': case 'BT': case 'BTA': case 'AUDIO':
+      if (f[0] === 'ZERO' || f[0] === 'STOPPED' || (f[0] === 'HOME' && f[1] === 'returning')) cueTarget = null;
+      $('commandReply').textContent = line;
+      log(line);
+      break;
+    default: if (f[0] && f[0] !== 'POINT') log(line);
+  }
+}
+function updateHud() {
+  if (!pose) return;
+  const [name, color] = CUES[pose.cue] ?? [pose.cue, '#999'];
+  $('cue').textContent = name;
+  $('cueReason').textContent = pose.reason && pose.reason !== '-' ? pose.reason : '';
+  $('cue').style.background = color;
+  if (cueTarget) {
+    cueMarker.firstElementChild.textContent = name;
+    cueMarker.style.color = color;
+  }
+  $('height').textContent = Number.isFinite(pose.floorH) ? `${pose.floorH.toFixed(2)} m` : '尋找地面中';
+  $('gimbalZ').textContent = Number.isFinite(pose.zRaw) ? `${pose.zRaw.toFixed(2)} m` : '尋找地面中';
+  $('user').textContent = Number.isFinite(pose.floorH) ? `${(pose.floorH + 0.10).toFixed(2)} m` : '-';
+  $('yaw').textContent = `${(pose.yaw / DEG).toFixed(0)}° / ${(pose.heading / DEG).toFixed(0)}°`;
+  $('pitch').textContent = `${(pose.pitch / DEG).toFixed(0)}°`;
+  $('speed').textContent = `${pose.speed.toFixed(2)} m/s`;
+  $('scanmode').textContent = `${SCANMODE[pose.scan] ?? '-'} / ${pose.freeSide > 0 ? '左' : pose.freeSide < 0 ? '右' : '—'}`;
+  $('anchor').textContent = Number.isFinite(pose.unc) ? `${ANCHOR[pose.anchor] ?? pose.anchor} / ±${pose.unc.toFixed(2)} m` : '-';
+}
+setInterval(() => {
+  const t = now(); rate = rateCount / (t - rateT); rateCount = 0; rateT = t;
+  $('count').textContent = `${nPoints.toLocaleString()} / ${rate.toFixed(0)}`;
+}, 1000);
+
+const events = new EventSource('/events');
+events.onmessage = e => { for (const line of e.data.split('\n')) if (line) handle(line.trim()); };
+events.onerror = () => { cueTarget = null; $('link').textContent = '與伺服器的連線中斷'; };
+
+/* ---------- Controls ---------- */
+let view = 'orbit', camYaw = -2.4, camPitch = 0.55, camDist = 7, pan = [0, 0, 0];
+async function sendCommand(command) {
+  if (!command) return false;
+  log(`> ${command}`);
+  $('commandReply').textContent = '';
+  try {
+    const response = await fetch('/cmd', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
+    });
+    const result = await response.json();
+    if (result.sent) return true;
+    const messages = {
+      invalid_command: '請輸入 1–31 個英數或 ASCII 符號。',
+      not_connected: '未連接 ESP32。模擬及重播無法送出指令。',
+      write_failed: '序列埠寫入失敗，請確認 ESP32 及 COM 埠連線。',
+    };
+    $('commandReply').textContent = messages[result.error] ?? '無法送出指令。';
+  } catch {
+    $('commandReply').textContent = '無法連線到 Demo 伺服器。';
+  }
+  return false;
+}
+document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => sendCommand(b.dataset.cmd));
+$('cmdForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const input = $('command');
+  const original = input.value;
+  if (await sendCommand(original.trim()) && input.value === original) input.value = '';
+});
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => {
+  view = b.dataset.view; document.querySelectorAll('[data-view]').forEach(o => o.classList.toggle('on', o === b));
+});
+$('clear').onclick = clearPoints;
+let drag = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointerup', () => { drag = null; });
+canvas.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (view !== 'orbit') return;
+  if (drag.pan) {
+    // Drag the ground with the mouse: right = forward x up, forward = from the camera toward the target.
+    const s = camDist / 600, fwd = [-Math.cos(camYaw), -Math.sin(camYaw)], right = [fwd[1], -fwd[0]];
+    pan[0] += (-right[0] * dx + fwd[0] * dy) * s;
+    pan[1] += (-right[1] * dx + fwd[1] * dy) * s;
+  } else {
+    camYaw -= dx * 0.008; camPitch = Math.min(1.5, Math.max(-0.2, camPitch + dy * 0.006));
+  }
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); camDist = Math.min(60, Math.max(1, camDist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+
+/* ---------- Scene lines ---------- */
+function headDir(yaw, pitch) { return [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)]; }
+function buildLines() {
+  const v = [];
+  const L = (a, b, c) => { v.push(a[0], a[1], a[2], c[0], c[1], c[2], c[3], b[0], b[1], b[2], c[0], c[1], c[2], c[3]); };
+  const cx = shown ? Math.round(shown.x) : 0, cy = shown ? Math.round(shown.y) : 0;
+  for (let k = -10; k <= 10; ++k) {
+    const c = k % 2 === 0 ? [0.3, 0.37, 0.43, 0.55] : [0.22, 0.27, 0.31, 0.4];
+    L([cx + k * 0.5, cy - 5, 0], [cx + k * 0.5, cy + 5, 0], c);
+    L([cx - 5, cy + k * 0.5, 0], [cx + 5, cy + k * 0.5, 0], c);
+  }
+  L([0, 0, 0.005], [0.6, 0, 0.005], [1, 0.4, 0.4, 0.9]); L([0, 0, 0.005], [0, 0.6, 0.005], [0.4, 1, 0.5, 0.9]);
+  if ($('boxes').checked) for (const b of boxes) {
+    if (b.kind === 'floor') continue;
+    const c = [0.85, 0.85, 0.8, 0.22], [a0, a1, a2] = b.min, [b0, b1, b2] = b.max;
+    const p = [[a0, a1, a2], [b0, a1, a2], [b0, b1, a2], [a0, b1, a2], [a0, a1, b2], [b0, a1, b2], [b0, b1, b2], [a0, b1, b2]];
+    for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) L(p[i], p[j], c);
+  }
+  // Frozen landmarks used for anchoring: wall outlines (floor to 2 m) and posts.
+  if ($('lm').checked) {
+    const wc = [1, 0.45, 0.85, 0.9];
+    for (const [x1, y1, x2, y2] of walls) {
+      L([x1, y1, 0.02], [x2, y2, 0.02], wc); L([x1, y1, 2.0], [x2, y2, 2.0], wc);
+      L([x1, y1, 0.02], [x1, y1, 2.0], wc); L([x2, y2, 0.02], [x2, y2, 2.0], wc);
+    }
+    for (const [x, y] of posts) { L([x, y, 0], [x, y, 1.3], wc); L([x - 0.1, y, 1.3], [x + 0.1, y, 1.3], wc); }
+  }
+  for (let i = 1; i < trail.length; ++i) L([...trail[i - 1], 0.01], [...trail[i], 0.01], [0.95, 0.85, 0.35, 0.7]);
+  if (shown) {
+    const head = [shown.x, shown.y, shown.z];
+    L([shown.x, shown.y, 0], [shown.x, shown.y, shown.z - 0.25], [0.9, 0.9, 0.9, 0.8]);  // body
+    for (let k = 0; k < 16; ++k) {                                                      // head ring
+      const a = k / 16 * 2 * Math.PI, b = (k + 1) / 16 * 2 * Math.PI, r = 0.1;
+      L([head[0] + r * Math.cos(a), head[1] + r * Math.sin(a), head[2]], [head[0] + r * Math.cos(b), head[1] + r * Math.sin(b), head[2]], [0.9, 0.9, 0.9, 0.9]);
+    }
+    const f = headDir(shown.yaw, shown.pitch);
+    L(head, [head[0] + 0.7 * f[0], head[1] + 0.7 * f[1], head[2] + 0.7 * f[2]], [0.35, 0.85, 1, 1]);       // face
+    const h = [Math.cos(shown.heading), Math.sin(shown.heading)];                                         // walking
+    const tip = [shown.x + 0.9 * h[0], shown.y + 0.9 * h[1], 0.02];
+    L([shown.x, shown.y, 0.02], tip, [0.45, 1, 0.55, 1]);
+    L(tip, [tip[0] - 0.15 * h[0] + 0.08 * h[1], tip[1] - 0.15 * h[1] - 0.08 * h[0], 0.02], [0.45, 1, 0.55, 1]);
+    L(tip, [tip[0] - 0.15 * h[0] - 0.08 * h[1], tip[1] - 0.15 * h[1] + 0.08 * h[0], 0.02], [0.45, 1, 0.55, 1]);
+    if ($('cone').checked) for (let k = 0; k < 8; ++k) {                                                  // +/-60 deg scan cone
+      const a = k / 8 * 2 * Math.PI, e = 60 * DEG;
+      const local = [Math.cos(e), Math.sin(e) * Math.cos(a), Math.sin(e) * Math.sin(a)];  // around head forward
+      const d = rotateHead(local, shown.yaw, shown.pitch);
+      L(head, [head[0] + 1.2 * d[0], head[1] + 1.2 * d[1], head[2] + 1.2 * d[2]], [0.35, 0.85, 1, 0.25]);
+    }
+    if (lastPoint && now() - lastPointT < 0.3) L(head, lastPoint, [1, 1, 1, 0.6]);                        // beam
+    if (shown.freeSide) {                                                                               // passable side
+      const hx = Math.cos(shown.heading), hy = Math.sin(shown.heading), sd = shown.freeSide;
+      const sx = -hy * sd, sy = hx * sd, base = [shown.x + 0.3 * sx, shown.y + 0.3 * sy, 0.03];
+      const tip = [shown.x + 0.9 * sx, shown.y + 0.9 * sy, 0.03], g = [0.35, 1, 0.5, 1];
+      L(base, tip, g); L(tip, [tip[0] - 0.15 * sx + 0.08 * hx, tip[1] - 0.15 * sy + 0.08 * hy, 0.03], g);
+      L(tip, [tip[0] - 0.15 * sx - 0.08 * hx, tip[1] - 0.15 * sy - 0.08 * hy, 0.03], g);
+    }
+    if (Number.isFinite(shown.unc)) for (let k = 0; k < 32; ++k) {                                      // position uncertainty
+      const a = k / 32 * 2 * Math.PI, b = (k + 1) / 32 * 2 * Math.PI, r = shown.unc;
+      L([shown.x + r * Math.cos(a), shown.y + r * Math.sin(a), 0.015], [shown.x + r * Math.cos(b), shown.y + r * Math.sin(b), 0.015], [0.95, 0.85, 0.35, 0.6]);
+    }
+  }
+  return new Float32Array(v);
+}
+function rotateHead([x, y, z], yaw, pitch) {
+  const fx = x * Math.cos(pitch) - z * Math.sin(pitch), fz = x * Math.sin(pitch) + z * Math.cos(pitch);
+  return [fx * Math.cos(yaw) - y * Math.sin(yaw), fx * Math.sin(yaw) + y * Math.cos(yaw), fz];
+}
+
+/* ---------- Render ---------- */
+function drawCueMarker(mvp) {
+  if (!cueTarget) { cueMarker.hidden = true; return; }
+  const [x, y, z] = cueTarget;
+  const clip = mvp.slice(12, 16).map((offset, i) => mvp[i] * x + mvp[i + 4] * y + mvp[i + 8] * z + offset);
+  const [cx, cy, cz, cw] = clip;
+  if (!clip.every(Number.isFinite) || cw <= 0 || Math.abs(cx) > cw || Math.abs(cy) > cw || Math.abs(cz) > cw) {
+    cueMarker.hidden = true;
+    return;
+  }
+  const px = (1 + cx / cw) * canvas.clientWidth / 2;
+  const py = (1 - cy / cw) * canvas.clientHeight / 2;
+  cueMarker.style.transform = `translate(${px}px, ${py}px) translate(-50%, -50%)`;
+  cueMarker.hidden = false;
+}
+function frame() {
+  requestAnimationFrame(frame);
+  if (!renderReady || gl.isContextLost()) { cueMarker.hidden = true; return; }
+  const w = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+  const h = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+  gl.clearColor(0.059, 0.078, 0.094, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  if (pose) {  // smooth the 20 Hz pose for display
+    if (!shown || !['x', 'y', 'z', 'yaw', 'pitch', 'heading'].every(k => Number.isFinite(shown[k]))) shown = { ...pose };
+    const k = 0.3, ang = (a, b) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
+    shown = { ...pose, x: shown.x + (pose.x - shown.x) * k, y: shown.y + (pose.y - shown.y) * k, z: shown.z + (pose.z - shown.z) * k,
+      yaw: ang(shown.yaw, pose.yaw), pitch: ang(shown.pitch, pose.pitch), heading: ang(shown.heading, pose.heading) };
+  }
+  const u = shown ?? { x: 0, y: 0, z: 1.6, yaw: 0, pitch: 0, heading: 0 };
+  let eye, target, fov = 60 * DEG;
+  if (view === 'orbit') {
+    target = [u.x + pan[0], u.y + pan[1], 0.8];
+    eye = [target[0] + camDist * Math.cos(camPitch) * Math.cos(camYaw), target[1] + camDist * Math.cos(camPitch) * Math.sin(camYaw),
+      target[2] + camDist * Math.sin(camPitch)];
+  } else if (view === 'follow') {
+    const h = [Math.cos(u.heading), Math.sin(u.heading)];
+    eye = [u.x - 2.6 * h[0], u.y - 2.6 * h[1], u.z + 1.3];
+    target = [u.x + 2.2 * h[0], u.y + 2.2 * h[1], 0.6];
+  } else {
+    const f = headDir(u.yaw, u.pitch);
+    eye = [u.x + 0.12 * f[0], u.y + 0.12 * f[1], u.z + 0.05];
+    target = [eye[0] + f[0], eye[1] + f[1], eye[2] + f[2]];
+    fov = 75 * DEG;
+  }
+  const mvp = mul(perspective(fov, w / h, 0.05, 200), lookAt(eye, target, [0, 0, 1]));
+  drawCueMarker(mvp);
+
+  // points
+  gl.useProgram(pointProg);
+  if (dirtyHi >= dirtyLo) {
+    for (const [buf, arr, n] of [[posBuf, pos, 3], [colBuf, col, 3], [bornBuf, born, 1]]) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferSubData(gl.ARRAY_BUFFER, dirtyLo * n * 4, arr.subarray(dirtyLo * n, (dirtyHi + 1) * n));
+    }
+    dirtyLo = Infinity; dirtyHi = -1;
+  }
+  const bindAttr = (prog, name, buf, size) => {
+    const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); return loc;
+  };
+  const l1 = bindAttr(pointProg, 'aPos', posBuf, 3), l2 = bindAttr(pointProg, 'aCol', colBuf, 3), l3 = bindAttr(pointProg, 'aBorn', bornBuf, 1);
+  gl.uniformMatrix4fv(gl.getUniformLocation(pointProg, 'uMVP'), false, mvp);
+  gl.uniform1f(gl.getUniformLocation(pointProg, 'uNow'), now());
+  gl.uniform1f(gl.getUniformLocation(pointProg, 'uSize'), 14 * devicePixelRatio);
+  gl.uniform3fv(gl.getUniformLocation(pointProg, 'uEye'), eye);
+  gl.uniform1f(gl.getUniformLocation(pointProg, 'uFade'), $('fade').checked ? 1 : 0);
+  if (nPoints) gl.drawArrays(gl.POINTS, 0, nPoints);
+  for (const l of [l1, l2, l3]) gl.disableVertexAttribArray(l);
+
+  // lines
+  gl.useProgram(lineProg);
+  const lines = buildLines();
+  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf); gl.bufferData(gl.ARRAY_BUFFER, lines, gl.STREAM_DRAW);
+  const lp = gl.getAttribLocation(lineProg, 'aPos'), lc = gl.getAttribLocation(lineProg, 'aCol');
+  gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 28, 0);
+  gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 4, gl.FLOAT, false, 28, 12);
+  gl.uniformMatrix4fv(gl.getUniformLocation(lineProg, 'uMVP'), false, mvp);
+  gl.drawArrays(gl.LINES, 0, lines.length / 7);
+  gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lc);
+}
+if (gl) requestAnimationFrame(frame);
+</script>
+</body>
+</html>
