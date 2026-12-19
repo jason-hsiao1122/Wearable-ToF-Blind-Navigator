@@ -1,7 +1,7 @@
 """TF-Luna 2-axis scan gimbal: printable parts + assembly check (resin, Phrozen Sonic Mini 8K).
 
 Run headless:   freecadcmd.exe cad/build_gimbal.py
-or in FreeCAD:  exec(open(r"<project>/cad/build_gimbal.py", encoding="utf-8").read())
+In the FreeCAD Python console, use exec(compile(...)) with __file__ as described in docs/assembly.md.
 
 Outputs
     cad/gimbal.FCStd        printable parts in assembled pose (θ 90°, φ 0°) + Ghost_* reference bodies + Params sheet
@@ -17,11 +17,12 @@ A file saved by freecadcmd has no view data: FreeCAD opens its parts hidden (sel
 """
 import math
 import os
+from pathlib import Path
 import FreeCAD as App
 import Part
 import MeshPart
 
-PROJECT = r"C:\D\agent\exp_project"
+PROJECT = Path(__file__).resolve().parents[1]
 V = App.Vector
 
 # FIT RULE (user, 2026-11-14, no coupon data yet): every cavity that takes a bought part

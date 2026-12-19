@@ -9,7 +9,7 @@ ESP32 戴在使用者頭上，透過藍牙 SPP 把資料傳到電腦。資料有
 
 電腦上的瀏覽器會即時累積成 3D 點雲，並顯示使用者走到哪裡、臉朝哪裡、走路方向，以及目前發出的提示音。
 
-> 狀態：韌體只確認能編譯，還沒上機。電腦端已用「模擬資料來源」在瀏覽器中驗證過畫面。
+先按[燒錄與操作](quickstart.md)完成機構、調平和兩軸校正。用 USB 或藍牙資料埠時，同一個埠一次只由一個程式開啟。視覺化是估計結果，驗收時仍要和實際場景及實測距離比對。
 
 ## 會看到什麼
 
@@ -48,9 +48,49 @@ ESP32 戴在使用者頭上，透過藍牙 SPP 把資料傳到電腦。資料有
 
 ## 執行
 
-### Python 即時深度視圖
+### 正式展示：瀏覽器 3D 地圖
 
-在交接包根目錄執行。把 `COM14` 換成 TF-Luna-3D 的藍牙傳出埠或 ESP32 的 USB COM 埠。
+只需要 Python 和 pyserial。網頁不用安裝任何套件，也不需要網路。
+
+```powershell
+python -m pip install pyserial
+```
+
+**接 ESP32。** 將 `COM14` 換成板子的 USB 埠。若使用藍牙，先在 Windows 配對 `TF-Luna-3D`，使用它的藍牙「傳出」COM 埠。每次錄製可換一個檔名，因為 `--log` 會追加資料。
+
+```powershell
+python scripts/demo_map_server.py --port COM14 --log demo.log
+```
+
+**沒有硬體時。** 用同一套 v3 流程跑模擬情境，即時餵資料，需要 Node.js：
+
+```powershell
+python scripts/demo_map_server.py --sim l_turn,dead_end,table,stairs_down,head_beam
+```
+
+**重播錄下的紀錄：**
+
+```powershell
+python scripts/demo_map_server.py --replay demo.log
+```
+
+開啟 [localhost:8765](http://localhost:8765)。
+
+接 ESP32 時的步驟：
+
+1. 確認定位銷已拔掉，雲台對準正前方。按網頁上的「歸零」（送 `zero`），再按「開始」（送 `auto`）。
+2. 保持靜止，查看地面高度和 `FLOOR,locked`／`FLOOR,relocked`，並確認起步提示結束。
+3. 完成台架驗收後，可在陪同下做平地展示。結束時送 `home` 或 `stop`，再關閉網頁或在伺服器按 Ctrl+C。關掉畫面時，硬體仍會依已收到的命令運作。
+
+伺服器連上 COM 埠後會自動送 `map on`。ESP32 重開機時也會自動重送。
+
+右上角可輸入 ESP32 指令，按 Enter 或「送出」。先用 `ping` 確認收到 `PONG,1`，也可輸入 `pose`、`settings`、`home` 等指令。完整回覆可在訊息面板捲動查看。窄螢幕上，3D 畫布在上半部，下半部可捲動查看指令、狀態和訊息。此輸入框需要實機序列連線。
+
+步進排程落後時，新版韌體會減速追上暫停時的目標，並輸出 `MOTION,step_lag,...`。看到 `MOTION,step_lag_resumed` 表示掃描速率已恢復。啟動時加 `--log demo.log` 可記錄這兩行。 [欄位與觸發條件](../arduino/tf/README.md#步進排程異常)
+
+### 選配工具：Python 即時深度視圖
+
+在儲存庫根目錄執行。把 `COM14` 換成 TF-Luna-3D 的藍牙傳出埠或 ESP32 的 USB COM 埠。
 
 ```powershell
 python -m pip install -r requirements.txt
@@ -74,46 +114,6 @@ python -B scripts/esp32_point_cloud.py --sim
 
 原本的裝置座標點雲使用 `--port COM14 --local`。加入 `--labels` 可檢視表面分類。
 
-### 瀏覽器 3D 點雲
-
-只需要 Python 和 pyserial。網頁不用安裝任何套件，也不需要網路。
-
-```powershell
-pip install pyserial
-```
-
-**接 ESP32（藍牙）。** 先在 Windows 配對 `TF-Luna-3D`，找到它的藍牙「傳出」COM 埠（這台電腦是 COM14）：
-
-```powershell
-python scripts/demo_map_server.py --port COM14 --log demo.log
-```
-
-**沒有硬體時。** 用同一套 v3 流程跑模擬情境，即時餵資料，需要 Node.js：
-
-```powershell
-python scripts/demo_map_server.py --sim l_turn,dead_end,table,stairs_down,head_beam
-```
-
-**重播錄下的紀錄：**
-
-```powershell
-python scripts/demo_map_server.py --replay demo.log
-```
-
-開啟 http://localhost:8765 。
-
-接 ESP32 時的步驟：
-
-1. 按網頁上的「歸零」（送 `zero`），再按「開始」（送 `auto`）。
-2. 站著、頭不動，直到起步提示音停止。這時陀螺儀偏移已估好，地面也已鎖定。
-3. 開始走動。
-
-伺服器連上 COM 埠後會自動送 `map on`。ESP32 重開機時也會自動重送。
-
-右上角可輸入 ESP32 指令，按 Enter 或「送出」。先用 `ping` 確認收到 `PONG,1`，也可輸入 `pose`、`settings`、`home` 等指令。完整回覆可在訊息面板捲動查看。窄螢幕上，3D 畫布在上半部，下半部可捲動查看指令、狀態和訊息。此輸入框需要實機序列連線。
-
-步進排程落後時，新版韌體會減速追上暫停時的目標，並輸出 `MOTION,step_lag,...`。看到 `MOTION,step_lag_resumed` 表示掃描速率已恢復。啟動時加 `--log demo.log` 可記錄這兩行。 [欄位與觸發條件](../arduino/tf/README.md#步進排程異常)
-
 ## 資料格式（`map on` 時 ESP32 的輸出）
 
 | 行 | 欄位 |
@@ -132,7 +132,7 @@ python scripts/demo_map_server.py --replay demo.log
 |---|---|
 | 位置會漂移 | 位置來自 GY-521 的方向加上計步推算的距離，並用牆面、路樁地標修正，見下節。 |
 | 步長是模型推估 | 步長由步頻和學到的身高推算：步長 = 身高 ×（0.42 × 步頻 − 0.39），這是設計假設。可用 `stride` 指令固定步長。 |
-| 地面覆蓋稀疏 | 玫瑰瓣大部分時間朝前方和上方，腳下前方的地面點比較稀疏，見[使用規則](device-usage-rules.md)。 |
+| 地面覆蓋稀疏 | TF-Luna 逐點取樣，腳邊地面覆蓋受姿勢、路徑和回波限制。 [走廊掃描架構](corridor-scan-architecture.md) |
 | 藍牙頻寬 | 輸出塞滿時韌體會丟點，畫面上點數可能少於 100 點/秒。 |
 | 只畫靜態點 | 移動的人會留下一串點，不會自動消失。可勾選「淡化 30 秒以前的點」，或按「清除點雲」。 |
 

@@ -1,6 +1,6 @@
 # 最終版交接（2026-12-09，Asia/Taipei）
 
-- 燒錄與展示指令見 `README.md`。音訊採 12/07 解壓版，3D 地圖和即時深度視圖採 12/06 走廊版。
+- 從 `README.md` 進入組裝、接線、燒錄與驗收指南。正式入口是 `arduino/tf/tf.ino` 和 `scripts/demo_map_server.py`；12/09 至 12/10 的更新移至 `docs/development-log.md`。
 - `map on` 的 `P` 欄位包含提示音目標座標，`map detail` 在其後加入方位、距離與提示間隔。
 - 韌體及模擬的提示邏輯變更後，執行 `node scripts/check_corridor_update.js` 和 `python -B scripts/test_esp32_point_cloud.py`。
 - 這次整合已通過 ESP32 編譯與主機測試。硬體上機與聽測尚待進行。
@@ -60,7 +60,7 @@ node scripts/simulate_self_occlusion.js
 python scripts/demo_map_server.py --sim l_turn,dead_end,table,stairs_down,head_beam
 ```
 
-CAD 檢查需要 FreeCAD，而且 `cad/build_gimbal.py` 的 `PROJECT` 路徑寫死成 `C:\D\agent\exp_project`，換位置要先改。檢查方式：`freecadcmd cad/build_gimbal.py` 會印出碰撞、光束和螺絲長度檢查；`cad/check_carrier_v2.py` 比較不同的升高量。
+CAD 重建需要 FreeCAD 1.1，依 `docs/assembly.md` 的 Python 主控台流程執行 `cad/build_gimbal.py`。會匯出 STL 並印出碰撞、光束與螺絲長度檢查。舊版的獨立比較腳本 `cad/check_carrier_v2.py` 仍使用原開發路徑。
 
 ## 還不知道、要問使用者或等實測
 
@@ -117,7 +117,7 @@ CAD 檢查需要 FreeCAD，而且 `cad/build_gimbal.py` 的 `PROJECT` 路徑寫�
 
 - 採電磁學常用的球座標定義，局部直角座標維持右手系：x 朝前、y 朝左、z 朝上。phi 為 xy 平面內從 +x 朝 +y 增加的水平角（方位角），正前方為 0°、朝左為正；theta 為從 +z 軸起算的極角，朝上為 0°、水平為 90°、朝下為 180°。上述為座標定義，不代表機構可安全涵蓋全部角度。
 - 感測器水平朝正前方時為 `theta_deg = 90`、`phi_deg = 0`；若另使用仰角，須使用獨立名稱 `elevation_deg = 90 - theta_deg`，不得與 theta 混用。機構歸零參考位置與球座標角度零點須分別記錄，不把水平姿態設為 theta = 0°。
-- 腳邊優先掃描設計（2026-11-23，Asia/Taipei）採水平向下最大俯角 80°，即 `theta_deg = 170`。腳邊扇掃與原 60° 圓錐玫瑰葉瓣交替，每輪切換扇掃方向；設計包絡為 theta 30–170°、phi ±60°，腳邊扇掃的 phi 為 ±35°，最深點在 phi = 0°。現行 Nano 韌體工作範圍仍為 theta 30–150°，腳邊段屬離線設計。啟用前須確認新增角度的機構間隙、線束與光窗，並量測動態追隨和低矮障礙物的有效重訪間隔及漏報。 [腳邊優先掃描設計](docs/tf-luna-foot-priority-scan.md)
+- 腳邊優先掃描設計（2026-11-23，Asia/Taipei）採水平向下最大俯角 80°，即 `theta_deg = 170`。腳邊扇掃與原 60° 圓錐玫瑰葉瓣交替，每輪切換扇掃方向；設計包絡為 theta 30–170°、phi ±60°，腳邊扇掃的 phi 為 ±35°，最深點在 phi = 0°。現行 Nano 韌體工作範圍仍為 theta 30–150°，腳邊段屬離線設計。啟用前須確認新增角度的機構間隙、線束與光窗，並量測動態追隨和低矮障礙物的有效重訪間隔及漏報。
 - r 使用公尺；紀錄欄位使用 `theta_deg`、`phi_deg`，三角函數前轉成弧度。
 - 理想共心、零偏移模型：`x = r*sin(theta)*cos(phi)`、`y = r*sin(theta)*sin(phi)`、`z = r*cos(theta)`。
 - 實際光學中心與轉軸若不重合，須記錄安裝偏移與旋轉順序；精度需求超過簡化模型時使用機構座標轉換，不把上述公式當成完整機構模型。
@@ -185,4 +185,3 @@ CAD 檢查需要 FreeCAD，而且 `cad/build_gimbal.py` 的 `PROJECT` 路徑寫�
 - [TowerPro SG90 Digital 規格；其他版本另核對](https://towerpro.com.tw/product/sg90-7/)
 - [Texas Instruments LM386 資料表](https://www.ti.com/lit/ds/symlink/lm386.pdf)
 - [Apple：AirPods 與非 Apple 裝置配對](https://support.apple.com/en-ca/guide/airpods/dev499c9718b/web)
-

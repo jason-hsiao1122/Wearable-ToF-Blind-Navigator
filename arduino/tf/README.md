@@ -1,4 +1,6 @@
-# TF-Luna 正式掃描韌體
+# 掃描韌體參考
+
+初次組裝請從[首頁](../../README.md)開始，完成[接線](../../docs/wiring.md)後按[燒錄與操作](../../docs/quickstart.md)順序驗證。現行 ESP32 預設啟用 v3 走廊掃描，地面鎖定前以玫瑰瓣起步，之後依重訪期限安排遠環、上帶、近環、寬掃與長距。指令包絡為 θ 30–150°、φ ±60°。
 
 ## ESP32-WROOM-32E 掃描、點雲與提示音
 
@@ -25,7 +27,7 @@ ESP32 水平軸採用 2026-12-09 的刻度環換算 **4320 半步／圈、方向
 
 `ERROR,auto_scheduler_stall` 表示主迴圈間隔超過 25 ms。`ERROR,auto_step_scheduler_stall` 則是步進計時器回呼間隔超過 25 ms。USB 輸出每輪只送入 UART FIFO 當下可容納的資料。若主迴圈仍逾時，`MOTION,scheduler_stall,...` 會記錄前一輪的馬達、場景、測距、指令、音訊／掃描處理時間和迴圈間隔，單位皆為 µs。
 
-### v3 流程：GY-521 裝在底座、玫瑰瓣掃描、分層提示音（2026-12-04）
+### v3 姿態與提示音
 
 `esp32_point_cloud.h` 中的 `ENABLE_PIPELINE_V3 = true` 是預設值。改成 `false` 就會回到原本的場景判別（`scan_scene.h`）和單一提示音，掃描仍是玫瑰瓣。
 
@@ -49,16 +51,21 @@ GY-521 改裝在**固定底座**上，接線為 SDA → GPIO4、SCL → GPIO5，
 | [`esp32_scan_audio.h`](esp32_scan_audio.h) | 提示音：球形頭部模型（雙耳時間差、強度差、頭影）、可通過一側的輕響、越近音越高、藍牙延遲補償 |
 | [`landmark_anchor.h`](landmark_anchor.h) | 牆面／路樁錨定：修正頭的朝向與位置的漂移；沒有地標時不修正，只回報不確定度 |
 
-這些 C++ 檔是照 [`scripts/pipeline_v3.js`](../../scripts/pipeline_v3.js) 移植的，目前**只通過編譯，還沒有上機測試**。
+v3 的 C++ 與 [JavaScript 模擬參考](../../scripts/pipeline_v3.js) 對應。走廊實機觀察及其後的修改見[開發紀錄](../../docs/development-log.md)。
 
-**不需要輸入任何使用者資料。** 感測器離地高度由地面回波自動學習，推估身高等於這個高度加 10 cm，步長由步頻和推估身高計算。
+開機預設的高度起始值是 1.50 m。以 `height auto` 從地面回波估計，或以 `height` 指定實測的兩轉軸交點離地高度。身高與步長也可由模型估計。
 
 起步時會一直發「站著不動」的三聲高音，直到陀螺儀偏移估好、而且找到地面為止。這段時間要站著、頭擺正。
 
-USB/藍牙指令（除了 `pose` 和 `map`，都要在待命時送出；設定存在 NVS）：
+USB 與藍牙序列埠支援下列指令。校正、設定和人工歸零在待命時操作；設定保存在 NVS。
 
 | 指令 | 用途 |
 |---|---|
+| `ping` | 檢查通訊，回覆 `PONG,1`。 |
+| `zero` | 將人工對準的水平朝向設為 0°，步進線圈會上電。 |
+| `scan 90` | 在指定 θ 做單層掃描。先設定零點，水平指令範圍是 φ ±20°。 |
+| `auto` | 啟動自動掃描，先設定零點。 |
+| `home` / `stop` | 停掃並回既有零點／停掃並釋放馬達。送 `stop` 後須重新人工對準與 `zero`。 |
 | `level` | **每台裝置做一次**：底座平放在水平桌面上、靜止時，存下加速度計偏移。和使用者、帽子角度無關。2026-12-09 起保留陀螺儀偏差，送完後不必再靜止 2 s。 |
 | `height 1.60` / `height auto` | 雲台轉軸離地高度（m）的起始值。預設 1.50 m（2026-12-09 起；這版韌體第一次開機會把之前存的值改成 1.50 一次）。`height auto` 改成從地面學習。1.5 s 沒有走步時，若地面與它差超過 0.15 m，韌體會依實際地面重新鎖定並印 `FLOOR,relocked` |
 | `user 1.70` / `user auto` | 可選：固定身高（m）；預設 auto（學到的高度 + 0.10 m） |
@@ -66,7 +73,7 @@ USB/藍牙指令（除了 `pose` 和 `map`，都要在待命時送出；設定�
 | `lag 45` | 伺服延遲（ms） |
 | `settings` | 列出所有設定，auto 的項目會附上目前學到的值 |
 | `pose` | 顯示 roll、pitch、頭的朝向（yaw）、走路方向（heading）、步速、是否靜止和陀螺儀偏移 |
-| `map on` / `map off` | Demo：輸出世界座標點雲和頭的姿態給電腦即時 3D 重建，見 [demo 說明](../../docs/demo-3d-map.md)。`map on` 會同時回報 `SETTINGS`，3D 地圖據此標示高度是學習值或手動設定 |
+| `map on` / `map detail` / `map off` | Demo：輸出世界座標點雲和頭的姿態給電腦即時 3D 重建，見 [demo 說明](../../docs/demo-3d-map.md)。`map on` 會同時回報 `SETTINGS`，3D 地圖據此標示高度是學習值或手動設定。`map detail` 加入量測有效性、失效原因及提示診斷 |
 | `bt` | 藍牙狀態：SPP 是否連線、耳機 A2DP 狀態、是否串流、自動重連次數、SPP 寫入次數與 KB、佇列丟棄與逾時丟棄的行數、`avrc`（耳機音量控制是否連上）。第二行 `BTA`：剩餘 heap、`heap_min`（開機後最低）、`heap_block`（最大連續區塊）、`a2dp_cb_hz`／`a2dp_frames_hz`（耳機每秒要了幾次、幾個取樣，正常約 44100）、`a2dp_gap_max_ms`（最長間隔）、`a2dp_render_max_us`（最慢計算時間）、`timer_cpu_pct`／`timer_max_us`（步進馬達計時器佔核心 0 的比例與最長一次，和藍牙同一核心）、`span_s`（統計區間；第一次從開機起算，之後從上次 `bt` 起算） |
 | `tone` | 耳機與 DAC 同時播 3 s 的 880 Hz 測試脈衝，不受掃描狀態影響，用來分辨是音訊路徑還是提示判斷的問題。結束時回報 `AUDIO,test_tone_done`：`a2dp_frames`（3 s 內耳機要的取樣數，跟得上約 132300）、`a2dp_peak`（送進耳機編碼器的最大取樣，有音約 2700）、`a2dp_gap_max_ms`、`dac_peak`（本機 DAC，有音約 1280） |
 | `airpods` / `airpods XX:XX:XX:XX:XX:XX` / `airpods off` | 連線耳機並開啟自動重連／指定另一副耳機／斷開並停止自動重連 |
@@ -79,6 +86,26 @@ USB/藍牙指令（除了 `pose` 和 `map`，都要在待命時送出；設定�
 - `POINT` 列的 XYZ 改成**水平座標**（已去除頭部的傾斜，方向仍以頭的朝向為準），θ 是已補償伺服延遲的角度。開啟 `labels on` 時，會多出 `drop`、`void`、`overhead` 三種標籤。
 
 聲音的意義和使用限制，見[裝置使用限制與規則](../../docs/device-usage-rules.md)。
+
+### AirPods
+
+AirPods 使用同一個 `.ino` 內建的 A2DP Source。先讓 AirPods 進入白燈閃爍的配對模式。用 Windows 裝置管理員的「藍牙 → AirPods → 內容 → 詳細資料 → 裝置執行個體路徑」找 Classic 的 `BTHENUM\DEV_XXXXXXXXXXXX`，將 `DEV_` 後的 12 個十六進位數字每兩個分成一組。若需要先在 Windows 配對以取得地址，查完先中斷 Windows 到 AirPods 的音訊連線，再讓 AirPods 進入配對模式。 [Apple 非 Apple 裝置配對方式](https://support.apple.com/en-ca/guide/airpods/dev499c9718b/web)
+
+ESP32 開機顯示 `AUDIO,a2dp_ready` 後會連線韌體預設的耳機位址。連不上或中途斷線時，韌體每 5 s 重試一次，之後間隔加倍，最長 40 s，並印 `AUDIO,airpods_reconnect,次數`。連上後間隔重設為 5 s。每次重試最多佔用射頻約 5 s，期間 SPP 點雲會變慢；不用耳機時送 `airpods off`。送 `airpods` 會立即重試，送 `airpods AA:BB:CC:DD:EE:FF` 可指定另一副耳機。看到 `AUDIO,airpods_streaming` 後，開始掃描，先用正前方約 0.5–1.5 m 的固定目標測音訊。耳機支援 AVRCP 時，韌體會在串流開始後要求音量 `32/127`，並用 `AUDIO,airpods_volume_response` 顯示耳機回報值。點雲的 SPP 與耳機的 A2DP 在同一份韌體中建置。耳機相容性、重新連線及與電腦同時連線的穩定性需要在實際硬體上驗證。 [Espressif A2DP Source](https://docs.espressif.com/projects/esp-idf/en/v4.4.8/esp32/api-reference/bluetooth/esp_a2dp.html)
+
+**SPP 與耳機同時使用（2026-12-09 修正）。** 12/09 實測紀錄中，第三段連線待命時，電腦收到的資料最多延遲 3.4 s。掃描時資料量較大，延遲反而多在 1 s 內。原因是 BluetoothSerial 每次寫入都要等藍牙堆疊確認。舊版一次只寫一行，待命時每 50 ms 只有一行約 110 bytes 的姿態。推測是耳機串流佔用射頻，使每次確認變慢，傳輸速度跟不上（紀錄中沒有 AUDIO 行，無法確認當時耳機狀態）。現在 `spp_tx` 會把 30 ms 內的行合併成一次寫入，最多約 990 bytes。BluetoothSerial 內最多只排一筆，避免累積數秒的資料。`M`／`P` 行在佇列中超過 0.5 s 就丟棄，狀態行不丟。耳機串流時，`P` 由 20 Hz 降為 10 Hz。用 `bt` 檢查 `stale_drops` 和 `queue_drops`。這些數字是【設計】值，同時連線的穩定度仍須上機確認。
+
+**先連耳機後電腦連不上、沒有提示音（2026-12-09 夜間）。** 21:38 的紀錄中，耳機串流時 `bt` 回報 heap 只剩 27 KB。藍牙在第二條連線（電腦 SPP）和 A2DP 封包上都需要配置記憶體。【推測】記憶體不足可能導致電腦連不上，或耳機的音訊封包遺失，聽起來是雜音。開機時會先印 `BT,controller=classic`，表示已只啟用傳統藍牙並釋放 BLE 控制器記憶體。印 `default` 表示這一步失敗，改用原本的 BLE + 傳統藍牙雙模式。耳機連上後會重新設定為可連線、可被搜尋。上機時請依序檢查：
+1. 開機時印的是哪一個 `BT,controller=` 值。
+2. 送 `tone`，確認耳機有沒有聽到乾淨的嗶聲。
+3. 串流中送兩次 `bt`，看第二次回報的 `heap_min`、`a2dp_cb_hz` 與 `a2dp_gap_max_ms`。44.1 kHz 時回呼約每 10 ms 一次，若最長間隔超過約 50 ms，可能就是雜音來源。
+這個 10 ms 是【估算】值，以實測為準。
+
+USB 開機訊息和每次 SPP 接通時都會回報本次重啟原因 `BOOT,reset_reason=...`。若 A2DP 斷線，韌體另報 `AUDIO,airpods_disconnect_reason,normal`（本機或對端正常斷開）或 `abnormal`（連線異常中斷）。在 Demo 紀錄中也可用 `P` 封包的運行時間是否歸零判斷 ESP32 是否重啟。
+
+## ESP32 早期測試紀錄
+
+本節記錄早期固定俯仰、玫瑰瓣及 v2 場景判別。操作現行雙軸 v3 韌體請使用[上機指南](../../docs/quickstart.md)。早期固定俯仰操作需將 `ENABLE_TILT_SERVO` 設為 `false` 後重燒。
 
 ### 藍牙點雲 Demo（SG90 關閉）
 
@@ -147,29 +174,13 @@ python -B scripts/esp32_point_cloud.py --port COM14 --labels
 - 上階時，掃到的升階立面或高於容差的踏面可能觸發障礙警示，階梯的級數與可通行性仍未知。下階時，低於基準的有效回波標成未知，沒回波也屬未知；本版無下階專用警示。玫瑰瓣最低只到水平下俯 60°，實際能否量到階梯邊緣及提早警示，需在有保護的場地另行驗證。
 - 若要支援移動中的斜坡與階梯，可先用對齊姿態的多方向回波擬合目前的地面，沿路徑追蹤連續坡度及突變。測到台階時先保留當前支撐面與落差，跨越後、有足夠新地面回波支持時才更新基準。
 
-離線執行下列指令可用現有 ESP32 雙軸軌跡、步進時間與同一份 C++ 判別程式，模擬有天花板的走廊、低箱、細柱及死巷。需有 `g++` 和 `matplotlib`。模擬以固定水平底座、100 Hz 單束光線、最近表面與公分量化取樣。圖中顏色是程式標籤。CSV 的 `truth`、`truth_sensor_height_m` 和 `truth_ceiling_height_m` 來自模擬場景，`ground_z_est_m`、`ceiling_z_est_m` 及 `surface` 是判別結果，平面欄位空白表示尚未建立估計。 `risk=none` 表示該筆回波未觸發警示。 [場景圖](../../outputs/tf-luna-scene-classification.png) · [逐筆資料](../../outputs/tf-luna-scene-classification.csv)
-
-```powershell
-python -B scripts/plot_scan_scene.py
-```
+離線執行下列指令可用現有 ESP32 雙軸軌跡、步進時間與同一份 C++ 判別程式，模擬有天花板的走廊、低箱、細柱及死巷。需有 `g++` 和 `matplotlib`。模擬以固定水平底座、100 Hz 單束光線、最近表面與公分量化取樣。圖中顏色是程式標籤。CSV 的 `truth`、`truth_sensor_height_m` 和 `truth_ceiling_height_m` 來自模擬場景，`ground_z_est_m`、`ceiling_z_est_m` 及 `surface` 是判別結果，平面欄位空白表示尚未建立估計。 `risk=none` 表示該筆回波未觸發警示。早期模擬圖、CSV 和繪圖工具留在原專題工作目錄。
 
 使用本地喇叭時，D26 為左 DAC、D25 為右 DAC，各經隔直與衰減再接獨立 LM386 輸入，經放大與輸出耦合後各驅動一顆 8 Ω 喇叭。先核對現有放大電路、共地與通道方向。 [ESP32 I2S DAC 規格](https://docs.espressif.com/projects/esp-idf/en/v4.4.8/esp32/api-reference/peripherals/i2s.html) · [TI LM386 資料表](https://www.ti.com/lit/ds/symlink/lm386.pdf)
 
-AirPods 使用同一個 `.ino` 內建的 A2DP Source。先讓 AirPods 進入白燈閃爍的配對模式。用 Windows 裝置管理員的「藍牙 → AirPods → 內容 → 詳細資料 → 裝置執行個體路徑」找 Classic 的 `BTHENUM\DEV_XXXXXXXXXXXX`，將 `DEV_` 後的 12 個十六進位數字每兩個分成一組。若需要先在 Windows 配對以取得地址，查完先中斷 Windows 到 AirPods 的音訊連線，再讓 AirPods 進入配對模式。 [Apple 非 Apple 裝置配對方式](https://support.apple.com/en-ca/guide/airpods/dev499c9718b/web)
-
-ESP32 開機顯示 `AUDIO,a2dp_ready` 後會連線預設的 AirPods `2C:18:09:E3:F1:39`。連不上或中途斷線時，韌體每 5 s 重試一次，之後間隔加倍，最長 40 s，並印 `AUDIO,airpods_reconnect,次數`。連上後間隔重設為 5 s。每次重試最多佔用射頻約 5 s，期間 SPP 點雲會變慢；不用耳機時送 `airpods off`。送 `airpods` 會立即重試，送 `airpods AA:BB:CC:DD:EE:FF` 可指定另一副耳機。看到 `AUDIO,airpods_streaming` 後，開始掃描，先用正前方約 0.5–1.5 m 的固定目標測音訊。耳機支援 AVRCP 時，韌體會在串流開始後要求音量 `32/127`，並用 `AUDIO,airpods_volume_response` 顯示耳機回報值。點雲的 SPP 與耳機的 A2DP 在同一份韌體中建置。耳機相容性、重新連線及與電腦同時連線的穩定性需要在實際硬體上驗證。 [Espressif A2DP Source](https://docs.espressif.com/projects/esp-idf/en/v4.4.8/esp32/api-reference/bluetooth/esp_a2dp.html)
-
-**SPP 與耳機同時使用（2026-12-09 修正）。** 12/09 實測紀錄中，第三段連線待命時，電腦收到的資料最多延遲 3.4 s。掃描時資料量較大，延遲反而多在 1 s 內。原因是 BluetoothSerial 每次寫入都要等藍牙堆疊確認。舊版一次只寫一行，待命時每 50 ms 只有一行約 110 bytes 的姿態。推測是耳機串流佔用射頻，使每次確認變慢，傳輸速度跟不上（紀錄中沒有 AUDIO 行，無法確認當時耳機狀態）。現在 `spp_tx` 會把 30 ms 內的行合併成一次寫入，最多約 990 bytes。BluetoothSerial 內最多只排一筆，避免累積數秒的資料。`M`／`P` 行在佇列中超過 0.5 s 就丟棄，狀態行不丟。耳機串流時，`P` 由 20 Hz 降為 10 Hz。用 `bt` 檢查 `stale_drops` 和 `queue_drops`。這些數字是【設計】值，同時連線的穩定度仍須上機確認。
-
-**先連耳機後電腦連不上、沒有提示音（2026-12-09 夜間）。** 21:38 的紀錄中，耳機串流時 `bt` 回報 heap 只剩 27 KB。藍牙在第二條連線（電腦 SPP）和 A2DP 封包上都需要配置記憶體。【推測】記憶體不足可能導致電腦連不上，或耳機的音訊封包遺失，聽起來是雜音。開機時會先印 `BT,controller=classic`，表示已只啟用傳統藍牙並釋放 BLE 控制器記憶體。印 `default` 表示這一步失敗，改用原本的 BLE + 傳統藍牙雙模式。耳機連上後會重新設定為可連線、可被搜尋。上機時請依序檢查：
-1. 開機時印的是哪一個 `BT,controller=` 值。
-2. 送 `tone`，確認耳機有沒有聽到乾淨的嗶聲。
-3. 串流中送兩次 `bt`，看第二次回報的 `heap_min`、`a2dp_cb_hz` 與 `a2dp_gap_max_ms`。44.1 kHz 時回呼約每 10 ms 一次，若最長間隔超過約 50 ms，可能就是雜音來源。
-這個 10 ms 是【估算】值，以實測為準。
-
-USB 開機訊息和每次 SPP 接通時都會回報本次重啟原因 `BOOT,reset_reason=...`。若 A2DP 斷線，韌體另報 `AUDIO,airpods_disconnect_reason,normal`（本機或對端正常斷開）或 `abnormal`（連線異常中斷）。在 Demo 紀錄中也可用 `P` 封包的運行時間是否歸零判斷 ESP32 是否重啟。
-
 ## ATmega328P Nano 進動玫瑰線掃描
+
+本節為早期 Nano 單機掃描實驗。此儲存庫的組裝與操作流程以 ESP32 為基準。
 
 建立日期：2026-10-22（Asia/Taipei）。使用者已確認主晶片為 ATMEGA328P；Nano 廠牌／USB 橋接晶片、TF-Luna 韌體版本、實際供電尚未記錄。
 
@@ -177,7 +188,7 @@ USB 開機訊息和每次 SPP 接通時都會回報本次重啟原因 `BOOT,rese
 
 2026-10-28 更新（Asia/Taipei）：依 `docs/tf-luna-circular-rosette.md` 加入圓形視野、中央加密的進動玫瑰線；在運動中持續接收，不加入停穩取樣等待。這是使用者於參考聊天確認的連續取樣版本。
 
-2026-11-23 的腳邊優先設計交替執行腳邊扇掃與前方玫瑰葉瓣。腳邊最深方向為水平下俯 80°，即 θ＝170°、φ＝0°；3.6 秒是此方向的模擬重訪間隔。下文描述目前可編譯的 Nano 韌體，其極角工作窗為 θ＝30–150°，伺服脈寬上限為 2167 µs。依暫定線性換算，θ＝170° 約需 2389 µs，這個位置的機構間隙與馬達追隨仍待實測。 [腳邊優先掃描設計](../../docs/tf-luna-foot-priority-scan.md)
+2026-11-23 的腳邊優先設計交替執行腳邊扇掃與前方玫瑰葉瓣。腳邊最深方向為水平下俯 80°，即 θ＝170°、φ＝0°；3.6 秒是此方向的模擬重訪間隔。下文描述 Nano 韌體，其極角工作窗為 θ＝30–150°，伺服脈寬上限為 2167 µs。依暫定線性換算，θ＝170° 約需 2389 µs，這個位置的機構間隙與馬達追隨仍待實測。
 
 使用 Arduino AVR core 的 `Serial` 與 Arduino `Servo` 函式庫；目標為傳統 16 MHz、5 V Nano。此次建置工具為 AVR core 1.8.5、Servo 1.3.0。用 Arduino IDE 開啟 `tf.ino` 時，`scan_config.h`、`scan_geometry.h` 必須留在同一目錄。
 
